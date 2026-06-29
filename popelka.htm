@@ -1,0 +1,382 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Popelka a násobky 5</title>
+    <style>
+        :root {
+            --primary: #83c5be;
+            --secondary: #22333b;
+            --path-color: rgba(224, 251, 252, 0.85); /* Jemná třpytivá modrá pro správnou cestu */
+            --cell-color: rgba(255, 255, 255, 0.75); /* Poloprůhledná bílá */
+            
+            --cell-size: min(12vw, 12vh, 70px);
+            --grid-gap: min(1vw, 8px);
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            /* Zámek na pozadí */
+            background-image: url('https://i.pinimg.com/474x/12/c8/c5/12c8c5e4bc41091b23eefac28dbf99dd.jpg');
+            background-size: cover;
+            background-position: center;
+            background-attachment: fixed;
+            margin: 0;
+            padding: 10px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            user-select: none;
+            -webkit-user-select: none;
+            box-sizing: border-box;
+        }
+
+        body::before {
+            content: '';
+            position: fixed;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background: rgba(34, 51, 59, 0.2); /* Magický večerní nádech */
+            z-index: -1;
+        }
+
+        h1 {
+            color: #fff;
+            text-shadow: 2px 2px 6px rgba(0, 0, 0, 0.7);
+            margin: 5px 0;
+            font-size: min(6vw, 32px);
+            text-align: center;
+        }
+
+        #info-panel {
+            display: flex;
+            gap: 20px;
+            font-size: min(4.5vw, 20px);
+            font-weight: bold;
+            margin-bottom: 15px;
+            color: #fff;
+            background: rgba(34, 51, 59, 0.85);
+            padding: 5px 15px;
+            border-radius: 15px;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.2);
+        }
+
+        #game-container {
+            position: relative;
+            background: rgba(255, 255, 255, 0.25);
+            backdrop-filter: blur(6px);
+            -webkit-backdrop-filter: blur(6px);
+            padding: min(2vw, 15px);
+            border-radius: 20px;
+            box-shadow: 0 15px 35px rgba(0,0,0,0.3);
+        }
+
+        #grid {
+            display: grid;
+            grid-template-columns: repeat(6, var(--cell-size));
+            grid-template-rows: repeat(6, var(--cell-size));
+            gap: var(--grid-gap);
+        }
+
+        .cell {
+            background: var(--cell-color);
+            border-radius: 12px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: calc(var(--cell-size) * 0.4);
+            font-weight: bold;
+            color: #22333b;
+            cursor: pointer;
+            transition: background-color 0.2s ease, transform 0.1s ease;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1), inset 0 -3px 0 rgba(0,0,0,0.1);
+            position: relative;
+            overflow: hidden;
+        }
+
+        /* Styl pro Popelku (emoji) */
+        .cell .character {
+            display: none;
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            font-size: calc(var(--cell-size) * 0.7);
+            top: 0;
+            left: 0;
+            z-index: 2;
+            justify-content: center;
+            align-items: center;
+        }
+
+        /* Styl pro Střevíček (emoji v cíli) */
+        .cell .slipper {
+            display: none;
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            font-size: calc(var(--cell-size) * 0.65);
+            top: 0;
+            left: 0;
+            z-index: 1;
+            justify-content: center;
+            align-items: center;
+        }
+
+        /* Zobrazení Popelky na aktivní pozici */
+        .cell.current .character {
+            display: flex;
+        }
+
+        /* Skrytí čísla pod Popelkou */
+        .cell.current span {
+            visibility: hidden;
+        }
+
+        .cell.active-path {
+            background-color: var(--path-color);
+            color: #0f4c5c;
+        }
+
+        /* Vždy zobrazit střevíček v cílovém políčku */
+        .cell.target .slipper {
+            display: flex;
+        }
+
+        /* Skrytí čísla v cíli */
+        .cell.target span {
+            visibility: hidden;
+        }
+
+        /* Popelka a střevíček společně v cíli */
+        .cell.target.current .character {
+            font-size: calc(var(--cell-size) * 0.55);
+            width: 50%;
+            left: 10%;
+        }
+
+        .cell.target.current .slipper {
+            font-size: calc(var(--cell-size) * 0.55);
+            width: 50%;
+            left: 50%;
+        }
+
+        .cell.wrong {
+            background-color: rgba(248, 215, 218, 0.9);
+            color: #721c24;
+            animation: shake 0.3s ease-in-out;
+        }
+
+        #win-screen {
+            display: none;
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(255, 255, 255, 0.96);
+            border-radius: 20px;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            text-align: center;
+            z-index: 10;
+            padding: 20px;
+            box-sizing: border-box;
+        }
+
+        #win-screen h2 {
+            color: #e0aaff;
+            text-shadow: 1px 1px 3px rgba(0, 0, 0, 0.2);
+            font-size: min(8vw, 42px);
+            margin-bottom: 20px;
+            margin-top: 0;
+        }
+
+        #win-screen p {
+            font-size: min(5vw, 20px);
+            margin-bottom: 30px;
+            color: #333;
+        }
+
+        button {
+            padding: 15px 30px;
+            font-size: min(5vw, 20px);
+            background: #9d4edd;
+            color: white;
+            border: none;
+            border-radius: 30px;
+            cursor: pointer;
+            font-weight: bold;
+            box-shadow: 0 5px 15px rgba(157, 78, 221, 0.4);
+            transition: transform 0.1s ease;
+        }
+
+        button:active {
+            transform: scale(0.96);
+        }
+
+        @keyframes shake {
+            0%, 100% { transform: translateX(0); }
+            25% { transform: translateX(-6px); }
+            75% { transform: translateX(6px); }
+        }
+    </style>
+</head>
+<body>
+
+    <h1>Popelka a násobky 5</h1>
+    <div id="info-panel">
+        <div>Kolo: <span id="round">1</span> / 10</div>
+        <div>Chyby: <span id="mistakes">0</span></div>
+    </div>
+
+    <div id="game-container">
+        <div id="grid"></div>
+        
+        <div id="win-screen">
+            <h2>✨ Pohádkový konec! ✨</h2>
+            <p>Popelka úspěšně našla svůj střevíček ve všech 10 kolech!</p>
+            <button onclick="resetGame()">Hrát znovu</button>
+        </div>
+    </div>
+
+    <script>
+        const GRID_SIZE = 6;
+        let currentRound = 1;
+        let totalMistakes = 0;
+        
+        let gridData = [];
+        let correctPath = []; 
+        let playerPathIndex = 0; 
+
+        const gridElement = document.getElementById('grid');
+        const roundElement = document.getElementById('round');
+        const mistakesElement = document.getElementById('mistakes');
+        const winScreen = document.getElementById('win-screen');
+
+        // NÁSOBKY PĚTI
+        const multiplesOfFive = [0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50];
+
+        // Ikonky herních postav (nyní obě jako stabilní emoji text)
+        const characterEmoji = `<div class="character">👸</div>`;
+        const slipperEmoji = `<div class="slipper">👠</div>`;
+
+        function initRound() {
+            gridElement.innerHTML = '';
+            gridData = Array(GRID_SIZE * GRID_SIZE).fill(null);
+            generatePath();
+            fillRemainingCells();
+            drawGrid();
+            
+            roundElement.textContent = currentRound;
+            playerPathIndex = 0;
+            updatePlayerPosition();
+        }
+
+        function generatePath() {
+            correctPath = [0]; 
+            let currentX = 0;
+            let currentY = 0;
+
+            while (currentX < GRID_SIZE - 1 || currentY < GRID_SIZE - 1) {
+                let validMoves = [];
+                if (currentX < GRID_SIZE - 1) validMoves.push({x: currentX + 1, y: currentY});
+                if (currentY < GRID_SIZE - 1) validMoves.push({x: currentX, y: currentY + 1});
+
+                let move = validMoves[Math.floor(Math.random() * validMoves.length)];
+                currentX = move.x;
+                currentY = move.y;
+                correctPath.push(currentY * GRID_SIZE + currentX);
+            }
+
+            correctPath.forEach((index) => {
+                gridData[index] = multiplesOfFive[Math.floor(Math.random() * multiplesOfFive.length)];
+            });
+        }
+
+        function fillRemainingCells() {
+            for (let i = 0; i < gridData.length; i++) {
+                if (gridData[i] === null) {
+                    let randomNum;
+                    do {
+                        randomNum = Math.floor(Math.random() * 51);
+                    } while (randomNum % 5 === 0);
+                    
+                    gridData[i] = randomNum;
+                }
+            }
+        }
+
+        function drawGrid() {
+            for (let i = 0; i < gridData.length; i++) {
+                const cell = document.createElement('div');
+                cell.classList.add('cell');
+                cell.innerHTML = `<span>${gridData[i]}</span>${characterEmoji}${slipperEmoji}`;
+                cell.dataset.index = i;
+                
+                if (i === GRID_SIZE * GRID_SIZE - 1) {
+                    cell.classList.add('target');
+                }
+
+                cell.addEventListener('click', () => handleCellClick(i));
+                gridElement.appendChild(cell);
+            }
+        }
+
+        function updatePlayerPosition() {
+            const cells = document.querySelectorAll('.cell');
+            cells.forEach(cell => {
+                cell.classList.remove('current');
+            });
+
+            for(let i = 0; i <= playerPathIndex; i++) {
+                cells[correctPath[i]].classList.add('active-path');
+            }
+
+            const currentCellIndex = correctPath[playerPathIndex];
+            cells[currentCellIndex].classList.add('current');
+
+            if (currentCellIndex === GRID_SIZE * GRID_SIZE - 1) {
+                setTimeout(nextRound, 1200);
+            }
+        }
+
+        function handleCellClick(clickedIndex) {
+            const nextCorrectIndex = correctPath[playerPathIndex + 1];
+            
+            if (clickedIndex === nextCorrectIndex) {
+                playerPathIndex++;
+                updatePlayerPosition();
+            } else {
+                if (correctPath.slice(0, playerPathIndex + 1).includes(clickedIndex)) return;
+
+                const cell = document.querySelector(`[data-index='${clickedIndex}']`);
+                if (!cell.classList.contains('active-path')) {
+                    cell.classList.add('wrong');
+                    totalMistakes++;
+                    mistakesElement.textContent = totalMistakes;
+                    setTimeout(() => cell.classList.remove('wrong'), 300);
+                }
+            }
+        }
+
+        function nextRound() {
+            if (currentRound < 10) {
+                currentRound++;
+                initRound();
+            } else {
+                winScreen.style.display = 'flex';
+            }
+        }
+
+        function resetGame() {
+            currentRound = 1;
+            totalMistakes = 0;
+            mistakesElement.textContent = totalMistakes;
+            winScreen.style.display = 'none';
+            initRound();
+        }
+
+        initRound();
+    </script>
+</body>
+</html>
